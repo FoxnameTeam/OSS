@@ -1,6 +1,6 @@
 # Code Map
 
-Line ranges for [`main.luau`](../main.luau) (22,736 lines). Ranges mark boundaries of each functional block.
+Line ranges for [`main.luau`](../main.luau) (22,766 lines). Ranges mark boundaries of each functional block.
 
 ## Top to bottom
 
@@ -28,12 +28,12 @@ Line ranges for [`main.luau`](../main.luau) (22,736 lines). Ranges mark boundari
 | 16913-17163 | Combat tab UI (Aim & Sheriff) | Aimlock, silent aim hook parameters, Sheriff auto-shoot. |
 | 17165-17910 | Farm tab UI | Coin Farm settings, targeting/movement/end-round modes, stats display, webhook config, event boxes. |
 | 17912-18873 | Player tab UI & movement utilities | WalkSpeed, jump power, speed glitch, noclip, anti-fling, flight loop, jerk. |
-| 18875-19766 | Map voting & teleport helpers | `runAutoMapVoteCycle`, teleport helper routines, wall phase button setup. |
-| 19768-20099 | Teleports tab UI | Quick teleport buttons, TP to Voting Board, Auto Map Vote, Voting Board selector. |
-| 20101-20733 | Misc / Murderer tab UI | Spinbot, hitbox expander, avoid murderer, fling, knife aura, Throw Knife button toggle. |
-| 20736-21867 | Settings tab UI | Auto execute, auto save/load config, mobile button theme, WindUI themes, background URL, config file manager. |
-| 21870-22219 | Aimlock & FOV circle | 3-tier hardware overlay FOV circle (`DrawingImmediate.Circle` -> `Drawing.new("Circle")` -> `Frame`), camera tracking, silent aim hook. |
-| 22220-22736 | Background loops, cleanup & Welcome | Connection cleanup, infinite jump setup, `Hub.ApplyAutoLoadConfig`, welcome notification. |
+| 18875-19796 | Map voting & teleport helpers | `runAutoMapVoteCycle` (`RegularLobby` / `VotePad1`-`VotePad3` lookup), teleport helper routines, Throw Knife (`Behind Walls` raycast origin), wall phase button setup. |
+| 19798-20129 | Teleports tab UI | Quick teleport buttons, TP to Voting Board, Auto Map Vote, Voting Board selector. |
+| 20131-20763 | Misc / Murderer tab UI | Spinbot, hitbox expander, avoid murderer, fling, knife aura, Throw Knife button toggle. |
+| 20766-21897 | Settings tab UI | Auto execute, auto save/load config, mobile button theme, WindUI themes, background URL, config file manager. |
+| 21900-22249 | Aimlock & FOV circle | 3-tier hardware overlay FOV circle (`DrawingImmediate.Circle` -> `Drawing.new("Circle")` -> `Frame`), camera tracking, silent aim hook. |
+| 22250-22766 | Background loops, cleanup & Welcome | Connection cleanup, infinite jump setup, `Hub.ApplyAutoLoadConfig`, welcome notification. |
 
 ## Removed in OSS Release
 

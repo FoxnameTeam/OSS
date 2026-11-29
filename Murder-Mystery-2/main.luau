@@ -11331,7 +11331,7 @@ trackConn(Players.PlayerRemoving:Connect(function(player)
 	fn32(player)
 end))
 
-Hub.ReexecuteScriptUrl = "https://raw.githubusercontent.com/FoxnameTeam/OSS/development/Murder-Mystery-2/main.luau"
+Hub.ReexecuteScriptUrl = "https://raw.githubusercontent.com/FoxnameTeam/OSS/main/Murder-Mystery-2/main.luau"
 Hub.AdminReexecuteScriptUrl = Hub.ReexecuteScriptUrl
 Hub.CoinFarmKickRecoveryStarted = false
 Hub.SuppressCoinFarmKickRecovery = false
@@ -19132,17 +19132,21 @@ do
 	end
 
 	local function resolveVotePads()
-		local lobbyNames = { "Lobby", "NormalLobby", "SummerLobby", "HalloweenLobby", "ChristmasLobby", "EasterLobby" }
+		local lobbyNames = { "RegularLobby", "Lobby", "NormalLobby", "SummerLobby", "HalloweenLobby", "ChristmasLobby", "EasterLobby" }
 		for _, name in ipairs(lobbyNames) do
 			local lob = workspace:FindFirstChild(name)
 			if lob then
+				if lob:FindFirstChild("VotePad1") then
+					return lob
+				end
 				local vp = lob:FindFirstChild("VotePads")
-				if vp then
+				if vp and vp:FindFirstChild("VotePad1") then
 					return vp
 				end
 			end
 		end
-		return workspace:FindFirstChild("VotePads", true)
+		local pad1 = workspace:FindFirstChild("VotePad1", true)
+		return pad1 and pad1.Parent or nil
 	end
 
 	local function resolveVotingPad(selection)
@@ -19190,8 +19194,9 @@ do
 		if not vp then
 			return false
 		end
-		for _, pad in ipairs(vp:GetChildren()) do
-			local vi = pad:FindFirstChild("VoteInfoGui")
+		for i = 1, 3 do
+			local pad = vp:FindFirstChild("VotePad" .. i)
+			local vi = pad and pad:FindFirstChild("VoteInfoGui")
 			if vi and vi:IsA("SurfaceGui") and vi.Enabled then
 				return true
 			end
@@ -19690,7 +19695,8 @@ do
 		local n2 = (Hub.AutoShootState and Hub.AutoShootState.offset or 2.8) + 1
 		local n3 = humanoidRootPart2.Position + humanoidRootPart2.AssemblyLinearVelocity * Vector3.new(0.75, 0.5, 0.75) * n2 / 15 + moveDirection * n2
 
-		if Hub.ThrowKnifeButtonState.mode == "Behind Walls" then
+		local behindWalls = Hub.ThrowKnifeButtonState.mode == "Behind Walls"
+		if behindWalls then
 			local unit
 
 			if moveDirection.Magnitude <= 0.001 then
@@ -19701,6 +19707,25 @@ do
 			end
 
 			position = n3 + unit * 1.35 + Vector3.new(0, 0.8, 0)
+			local raycastWeapon = Hub.CoinFarm and Hub.CoinFarm.RaycastWeapon
+			if type(raycastWeapon) == "function" then
+				local extraIgnore = { v12.Character, knife }
+				local candidates = {
+					position - n3,
+					Vector3.new(2, 0.35, 0),
+					Vector3.new(-2, 0.35, 0),
+					Vector3.new(0, 0.35, 2),
+					Vector3.new(0, 0.35, -2),
+					Vector3.new(0, 2.2, 0),
+				}
+				for _, off in ipairs(candidates) do
+					local cand = n3 + off
+					if not raycastWeapon(n3, off, extraIgnore) and not raycastWeapon(cand, n3 - cand, extraIgnore) then
+						position = cand
+						break
+					end
+				end
+			end
 		end
 
 		local events = knife:FindFirstChild("Events") or knife:WaitForChild("Events", 1)
@@ -19720,8 +19745,13 @@ do
 			return false
 		end
 
-		local handle = knife:FindFirstChild("Handle")
-		local originCFrame = handle and handle.CFrame or CFrame.new(position)
+		local originCFrame
+		if behindWalls then
+			originCFrame = (n3 - position).Magnitude > 0.01 and CFrame.lookAt(position, n3) or CFrame.new(position)
+		else
+			local handle = knife:FindFirstChild("Handle")
+			originCFrame = handle and handle.CFrame or CFrame.new(position)
+		end
 
 		local ok = pcall(function()
 			knifeThrown:FireServer(originCFrame, CFrame.new(n3))

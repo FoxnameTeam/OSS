@@ -9,7 +9,7 @@ All network destinations, game remotes, hooks, and hardware overlay APIs used by
 | WindUI Mirror Fallbacks (`raw.githubusercontent.com`, `fastly.jsdelivr.net`, `cdn.jsdelivr.net`, `github.com releases`) | 630-935 | UI library loader with multi-source download retries and raw-source disk caching (`Foxname/WindUI_cache.lua`). Only reached if local cache is absent or corrupt. |
 | `raw.githubusercontent.com/Footagesus/Icons/main/Main-v2.lua` | 8768, 12842 | Lucide icon module (`loadstring`). |
 | `raw.githubusercontent.com/FoxnameTeam/OSS/main/Murder-Mystery-2/icons/<file>` | 12703 | Mobile touch button PNG icons (stored in [icons/](../icons)). Guarded by local disk validation (`isfile` + PNG magic byte check) to eliminate redundant HTTP calls. |
-| `raw.githubusercontent.com/FoxnameTeam/OSS/development/Murder-Mystery-2/main.luau` | 11334 | Script re-execution URL for server hops (`queue_on_teleport`) on the `development` branch. |
+| `raw.githubusercontent.com/FoxnameTeam/OSS/main/Murder-Mystery-2/main.luau` | 11334 | Script re-execution URL for server hops (`queue_on_teleport`). |
 | `discord.com/api/v10/invites/v8ZPq4y2nD` | 1177 | Community member counts and guild metadata. |
 | `cdn.discordapp.com/icons/<id>/<icon>.png?size=1024` | 1206 | Discord server icon displayed on the community tab paragraph. |
 | `games.roblox.com/v1/games/<id>/servers/Public` | 11425 | Public server browser API for server hopping. |
@@ -21,9 +21,9 @@ All network destinations, game remotes, hooks, and hardware overlay APIs used by
 | API | Line | Purpose |
 | --- | --- | --- |
 | `DrawingImmediate.GetPaint` / `DrawingImmediate.Line` | 9163-9172 | Direct GPU hardware rendering for ESP snaplines without GuiObject allocations or ScreenGui canvas dirtying. |
-| `DrawingImmediate.GetPaint` / `DrawingImmediate.Circle` | 21895-21904 | Direct GPU hardware rendering for Aimlock FOV circle with smooth rainbow color cycling. |
-| `Drawing.new("Line")` / `Drawing.new("Circle")` | 9198, 21915 | Standard executor Drawing fallback when `DrawingImmediate` is unavailable. |
-| GuiObject `Frame` + `UIStroke` | 9209, 21931 | Universal fallback for executors without native Drawing APIs. |
+| `DrawingImmediate.GetPaint` / `DrawingImmediate.Circle` | 21925-21934 | Direct GPU hardware rendering for Aimlock FOV circle with smooth rainbow color cycling. |
+| `Drawing.new("Line")` / `Drawing.new("Circle")` | 9198, 21945 | Standard executor Drawing fallback when `DrawingImmediate` is unavailable. |
+| GuiObject `Frame` + `UIStroke` | 9209, 21961 | Universal fallback for executors without native Drawing APIs. |
 
 ## Removed External Calls & Checks
 
@@ -48,6 +48,6 @@ All network destinations, game remotes, hooks, and hardware overlay APIs used by
 | Line | Hook | Purpose |
 | --- | --- | --- |
 | 14634 | `hookmetamethod(game, "__namecall", ...)` | Emote synchronization (`PlayEmote`, `PlayEmoteAndGetAnimTrackById`). |
-| 22209 | `hookmetamethod(game, "__namecall", ...)` | Silent aim weapon redirection. Active only when `silentAimSupported` is true. |
+| 22239 | `hookmetamethod(game, "__namecall", ...)` | Silent aim weapon redirection. Active only when `silentAimSupported` is true. |
 
 Both hooks check `checkcaller()` to ensure internal executor calls are never intercepted.
