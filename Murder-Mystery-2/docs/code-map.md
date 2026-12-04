@@ -1,6 +1,6 @@
 # Code Map
 
-Line ranges for [`main.luau`](../main.luau) (22,766 lines). Ranges mark boundaries of each functional block.
+Line ranges for [`main.luau`](../main.luau) (22,808 lines). Ranges mark boundaries of each functional block.
 
 ## Top to bottom
 

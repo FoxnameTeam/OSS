@@ -2217,6 +2217,25 @@ Hub.AutoPrestige.SetControl = function(arg)
 	end
 end
 
+Hub.AutoPrestige.GetLevelFromXP = function(xp)
+	local totalXP = tonumber(xp) or 0
+	if totalXP >= 1237500 then
+		return 100
+	end
+	if totalXP < 2450 then
+		return 1
+	end
+	local level = 1
+	for i = 2, 100 do
+		local req = (1000 + 225 * i) * i - 225 * (i * (0.5 * (i - 1)))
+		if totalXP < req then
+			break
+		end
+		level = i
+	end
+	return level
+end
+
 Hub.AutoPrestige.Request = function()
 	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 	remotes = remotes and remotes:FindFirstChild("Inventory")
@@ -2239,17 +2258,38 @@ Hub.AutoPrestige.Check = function()
 	if not Hub.AutoPrestige.enabled then
 		return false
 	end
-	local v8, v9 = Hub.AutoPrestige.GetData(true)
-	local lastKnownPrestige = tonumber(localPlayer:GetAttribute("Prestige")) or (v8 and tonumber(v8.Prestige)) or 0
-	local n3 = nil
-	if v8 and v9 and type(v9.GetLevel) == "function" then
-		n3 = tonumber(v9.GetLevel(tonumber(v8.NewXP) or 0))
+	local profile, levelMod = Hub.AutoPrestige.GetData(true)
+	local attrPrestige = tonumber(localPlayer:GetAttribute("Prestige"))
+	local profPrestige = type(profile) == "table" and tonumber(profile.Prestige) or nil
+	local lastKnownPrestige = math.max(attrPrestige or 0, profPrestige or 0)
+
+	local xp = (type(profile) == "table" and tonumber(profile.NewXP)) or tonumber(localPlayer:GetAttribute("XP"))
+	local level = nil
+	if xp ~= nil then
+		if type(levelMod) == "table" and type(levelMod.GetLevel) == "function" then
+			local okLvl, resLvl = pcall(levelMod.GetLevel, xp)
+			if okLvl then
+				level = tonumber(resLvl)
+			end
+		end
+		level = level or Hub.AutoPrestige.GetLevelFromXP(xp)
 	end
-	n3 = n3 or tonumber(localPlayer:GetAttribute("Level")) or 1
-	local num = tonumber(Hub.AutoPrestige.lastKnownPrestige)
+	if not level then
+		local pg = localPlayer:FindFirstChildOfClass("PlayerGui")
+		local gameGui = pg and pg:FindFirstChild("MainGUI")
+		gameGui = gameGui and gameGui:FindFirstChild("Game")
+		local lvlFrame = gameGui and (gameGui:FindFirstChild("TabletLevel") or gameGui:FindFirstChild("Level"))
+		local lvlText = lvlFrame and lvlFrame:FindFirstChild("LevelText")
+		if lvlText and lvlText:IsA("TextLabel") then
+			level = tonumber(tostring(lvlText.Text):match("%d+"))
+		end
+	end
+	level = level or tonumber(localPlayer:GetAttribute("Level")) or 1
+
+	local prevPrestige = tonumber(Hub.AutoPrestige.lastKnownPrestige)
 	Hub.AutoPrestige.lastKnownPrestige = lastKnownPrestige
 
-	if num and lastKnownPrestige > num then
+	if prevPrestige and lastKnownPrestige > prevPrestige then
 		Hub.AutoPrestige.waitingForServer = false
 		Hub.AutoPrestige.requestedPrestige = nil
 	end
@@ -2272,14 +2312,14 @@ Hub.AutoPrestige.Check = function()
 
 	if Hub.AutoPrestige.waitingForServer then
 		local timedOut = os.clock() - (Hub.AutoPrestige.lastRequestAt or 0) >= 15
-		if not (timedOut or lastKnownPrestige > (tonumber(Hub.AutoPrestige.requestedPrestige) or lastKnownPrestige) or n3 < 100) then
+		if not (timedOut or lastKnownPrestige > (tonumber(Hub.AutoPrestige.requestedPrestige) or lastKnownPrestige) or level < 100) then
 			return false
 		end
 		Hub.AutoPrestige.waitingForServer = false
 		Hub.AutoPrestige.requestedPrestige = nil
 	end
 
-	if n3 < 100 or os.clock() - (Hub.AutoPrestige.lastRequestAt or 0) < 15 then
+	if level < 100 or os.clock() - (Hub.AutoPrestige.lastRequestAt or 0) < 15 then
 		return false
 	end
 	Hub.AutoPrestige.waitingForServer = true
@@ -2817,8 +2857,9 @@ Hub.CoinFarm.ReleaseTravelNoclip = function(nudgeOutOfWall)
 			end
 		end
 	end
+	local inRound = Hub.RoundState.active and Hub.CoinFarm.IsLocalPlayerInRound()
 	local isUnder = Hub.CoinFarm.position == "Under" or Hub.CoinFarm.mode == "Tween" or Hub.CoinFarm.escapeUnderActive
-	if not Hub.CoinFarm.enabled or not isUnder then
+	if not Hub.CoinFarm.enabled or not inRound or not isUnder then
 		if Hub.CoinFarm.stabilizer then
 			pcall(function()
 				Hub.CoinFarm.stabilizer:Destroy()
@@ -2901,8 +2942,8 @@ Hub.CoinFarm.EnforceTravelNoclip = function(character, holdCF)
 	end
 	Hub.CoinFarm._travelNoclipConn = RunService.Stepped:Connect(function()
 		local c = localPlayer and localPlayer.Character
-		if not Hub.CoinFarm.enabled or not foxnameMM2Runtime.alive or isTerminated or not Hub.RoundState.active or not c or not c.Parent then
-			Hub.CoinFarm.ReleaseTravelNoclip(true)
+		if not Hub.CoinFarm.enabled or not foxnameMM2Runtime.alive or isTerminated or not Hub.RoundState.active or not Hub.CoinFarm.IsLocalPlayerInRound() or not c or not c.Parent then
+			Hub.CoinFarm.ReleaseTravelNoclip(false)
 			return
 		end
 		if c ~= Hub.CoinFarm._travelCharacter then
@@ -3087,11 +3128,8 @@ Hub.CoinFarm.EnableUnder = function(underCharacter, arg, arg2)
 
 	if not Hub.CoinFarm.underPoseConnection or not Hub.CoinFarm.underPoseConnection.Connected then
 		Hub.CoinFarm.underPoseConnection = RunService.Stepped:Connect(function()
-			if not foxnameMM2Runtime.alive or isTerminated or not Hub.CoinFarm.enabled or not Hub.RoundState.active or Hub.FlingActive then
-				if Hub.CoinFarm.underPoseConnection then
-					Hub.CoinFarm.underPoseConnection:Disconnect()
-					Hub.CoinFarm.underPoseConnection = nil
-				end
+			if not foxnameMM2Runtime.alive or isTerminated or not Hub.CoinFarm.enabled or not Hub.RoundState.active or not Hub.CoinFarm.IsLocalPlayerInRound() or Hub.FlingActive then
+				Hub.CoinFarm.DisableUnder()
 				return
 			end
 			if Hub.CoinFarm.position ~= "Under" and not Hub.CoinFarm.escapeUnderActive and not Hub.CoinFarm.preCoinHoverActive then
@@ -5779,7 +5817,9 @@ Hub.CoinFarm.Worker = function()
 		return
 	end
 	Hub.CoinFarm.workerRunning = true
-	local character_, humanoid, humanoidRootPart, currentCoin, flag7
+
+	local function runWorker()
+		local character_, humanoid, humanoidRootPart, currentCoin, flag7
 
 	while true do
 		local alive = foxnameMM2Runtime.alive
@@ -7028,6 +7068,19 @@ Hub.CoinFarm.Worker = function()
 
 		break
 	end
+	end
+
+	while foxnameMM2Runtime.alive and not isTerminated do
+		local ok, err = pcall(runWorker)
+		if ok then
+			break
+		end
+		warn("[Foxname] CoinFarm worker recovered from error: " .. tostring(err))
+		pcall(Hub.CoinFarm.CancelTween)
+		pcall(Hub.CoinFarm.ReleaseTravelNoclip, false)
+		pcall(Hub.CoinFarm.DisableUnder)
+		task.wait(0.5)
+	end
 
 	if Hub.CoinFarm.lobbyFarmEnabled then
 		Hub.CoinFarm.DisableUnder()
@@ -7037,7 +7090,7 @@ Hub.CoinFarm.Worker = function()
 			hum.PlatformStand = false
 		end
 	end
-	Hub.CoinFarm.ReleaseTravelNoclip(true)
+	Hub.CoinFarm.ReleaseTravelNoclip(false)
 	Hub.CoinFarm.workerRunning = false
 end
 
@@ -7173,13 +7226,12 @@ Hub.CoinFarm.RefreshBlackScreen = function(text)
 	local n8 = math.floor(n7 / 60)
 	local n9 = math.floor(n7 % 60)
 	local v8, v9 = Hub.AutoPrestige.GetData()
-	local n10 = type(v8) == "table" and tonumber(v8.NewXP) or 0
+	local n10 = (type(v8) == "table" and tonumber(v8.NewXP)) or tonumber(localPlayer:GetAttribute("XP")) or 0
 	local v10 = Hub.CoinFarm.GetOwnedCoinCount(v8)
-	local n11 = math.max(tonumber(localPlayer:GetAttribute("Prestige")) or 0, type(v8) == "table" and tonumber(v8.Prestige) or nil or 0)
-	local flag7 = type(v9) == "table" and type(v9.GetLevel) == "function"
-	local n12 = 1
+	local n11 = math.max(tonumber(localPlayer:GetAttribute("Prestige")) or 0, type(v8) == "table" and tonumber(v8.Prestige) or 0)
+	local n12 = nil
 
-	if flag7 then
+	if type(v9) == "table" and type(v9.GetLevel) == "function" then
 		local ok, result = pcall(v9.GetLevel, n10)
 
 		if ok then
@@ -7189,6 +7241,8 @@ Hub.CoinFarm.RefreshBlackScreen = function(text)
 			end
 		end
 	end
+
+	n12 = n12 or Hub.AutoPrestige.GetLevelFromXP(n10)
 
 	local num = tonumber(Hub.AutoPrestige.blackScreenPrestige)
 
@@ -7593,6 +7647,16 @@ Hub.CoinFarm.SetBlackScreen = function(arg, arg2)
 		end
 
 		Hub.CoinFarm.SetBlackScreen(false, true)
+
+		if Hub.CoinFarm.disable3DRendering then
+			local renderingControl = Hub.CoinFarm.renderingControl
+			if renderingControl and type(renderingControl.Set) == "function" then
+				pcall(function()
+					renderingControl:Set(false)
+				end)
+			end
+			Hub.CoinFarm.Set3DRenderingDisabled(false, true)
+		end
 	end)
 
 	HideBlackScreen.Activated:Connect(function()
@@ -11482,10 +11546,6 @@ do
 			if arg4.safe ~= arg5.safe then
 				return arg4.safe
 			end
-
-			if arg4.playing ~= arg5.playing then
-				return arg4.playing > arg5.playing
-			end
 			return arg4.randomOrder < arg5.randomOrder
 		end)
 
@@ -11493,36 +11553,44 @@ do
 	end
 
 	Hub.CoinFarm.TryServerTeleport = function(arg, arg2, arg3)
-		local flag7 = false
-		local flag8 = false
+		local done = false
+		local succeeded = false
+		local startedConfirmScheduled = false
 		local bindableEvent = Instance.new("BindableEvent")
 
-		local function fn36(arg4)
-			if flag7 then
+		local function finish(ok)
+			if done then
 				return
 			end
-			flag7 = true
-			flag8 = arg4 == true
+			done = true
+			succeeded = ok == true
 			bindableEvent:Fire()
 		end
 
-		local tbl7 = {
-			localPlayer.OnTeleport:Connect(function(arg4)
-				if arg4 == Enum.TeleportState.Started or arg4 == Enum.TeleportState.WaitingForServer or arg4 == Enum.TeleportState.InProgress then
-					fn36(true)
-				elseif arg4 == Enum.TeleportState.Failed then
-					fn36(false)
+		local conns = {
+			localPlayer.OnTeleport:Connect(function(state)
+				if state == Enum.TeleportState.InProgress then
+					finish(true)
+				elseif state == Enum.TeleportState.Started or state == Enum.TeleportState.WaitingForServer then
+					if not startedConfirmScheduled then
+						startedConfirmScheduled = true
+						task.delay(2.5, function()
+							finish(true)
+						end)
+					end
+				elseif state == Enum.TeleportState.Failed then
+					finish(false)
 				end
 			end),
-			(TeleportService.TeleportInitFailed:Connect(function(arg4)
-				if arg4 == localPlayer then
-					fn36(false)
+			TeleportService.TeleportInitFailed:Connect(function(player)
+				if player == localPlayer then
+					finish(false)
 				end
-			end)),
+			end),
 		}
 
-		task.delay(math.max(3, tonumber(arg3) or 8), function()
-			fn36(false)
+		task.delay(math.max(4, tonumber(arg3) or 8), function()
+			finish(false)
 		end)
 
 		if not pcall(function()
@@ -11532,21 +11600,21 @@ do
 				TeleportService:Teleport(arg, localPlayer)
 			end
 		end) then
-			fn36(false)
+			finish(false)
 		end
 
-		if not flag7 then
+		if not done then
 			bindableEvent.Event:Wait()
 		end
 
-		for _, v9 in ipairs(tbl7) do
-			if v9.Connected then
-				v9:Disconnect()
+		for _, conn in ipairs(conns) do
+			if conn.Connected then
+				conn:Disconnect()
 			end
 		end
 
 		bindableEvent:Destroy()
-		return flag8
+		return succeeded
 	end
 
 	Hub.CoinFarm.StartLowPlayerServerHop = function()
@@ -11566,14 +11634,18 @@ do
 			fn35()
 			Hub.CoinFarm.failedServerJobIds = Hub.CoinFarm.failedServerJobIds or {}
 			local failedServerJobIds = Hub.CoinFarm.failedServerJobIds
-			local v9 = Hub.CoinFarm.FetchServerCandidates(game.PlaceId, failedServerJobIds, 2, threshold + 1)
+			local candidates = Hub.CoinFarm.FetchServerCandidates(game.PlaceId, failedServerJobIds, 2, threshold + 1)
+			if #candidates == 0 and next(failedServerJobIds) ~= nil then
+				table.clear(failedServerJobIds)
+				candidates = Hub.CoinFarm.FetchServerCandidates(game.PlaceId, failedServerJobIds, 2, threshold + 1)
+			end
 
-			for i = 1, math.min(#v9, 8) do
+			for i = 1, math.min(#candidates, 8) do
 				if not Hub.CoinFarm.serverHopLowPlayers then
 					Hub.CoinFarm.serverHopRunning = false
 					return
 				end
-				local id = v9[i].id
+				local id = candidates[i].id
 				failedServerJobIds[id] = true
 
 				if Hub.CoinFarm.TryServerTeleport(game.PlaceId, id, 7) then
@@ -11588,7 +11660,7 @@ do
 					return
 				end
 
-				task.wait(2)
+				task.wait(1.5)
 			end
 
 			if Hub.CoinFarm.serverHopLowPlayers then
@@ -11612,101 +11684,72 @@ do
 	end
 
 	Hub.CoinFarm.CountLikelyBotPlayers = function()
-		local playerGui = localPlayer:FindFirstChildOfClass("PlayerGui")
-		playerGui = playerGui and playerGui:FindFirstChild("MainGUI")
-		playerGui = playerGui and playerGui:FindFirstChild("Game")
-		playerGui = playerGui and playerGui:FindFirstChild("Leaderboard")
-		playerGui = playerGui and playerGui:FindFirstChild("Container")
-		local tbl7 = { I = 1, II = 2, III = 3, IV = 4, V = 5, VI = 6, VII = 7, VIII = 8, IX = 9, X = 10 }
 		Hub.CoinFarm.antiBotSamples = Hub.CoinFarm.antiBotSamples or {}
 		local antiBotSamples = Hub.CoinFarm.antiBotSamples
 		local now = os.clock()
+		local roundActive = Hub.RoundState.active == true
 		local antiBotLastCount = 0
 
 		for _, player in ipairs(Players:GetPlayers()) do
 			if player ~= localPlayer then
-				local num = tonumber(player:GetAttribute("Level"))
-				local num2 = tonumber(player:GetAttribute("Prestige"))
-
-				if num == nil or num2 == nil then
-					local level = playerGui and playerGui:FindFirstChild(player.Name)
-					level = level and level:FindFirstChild("Level")
-					local level2 = level and level:FindFirstChild("Level")
-					level = level and level:FindFirstChild("Prestige")
-
-					if num == nil and level2 and level2:IsA("TextLabel") then
-						num = tonumber(tostring(level2.Text):match("%d+"))
-					end
-
-					if num2 == nil and level and level:IsA("TextLabel") then
-						local match = tostring(level.Text or ""):upper():match("^%s*(.-)%s*$")
-						num2 = match == "" and 0 or tbl7[match]
-					end
+				local sample = antiBotSamples[player]
+				if type(sample) ~= "table" then
+					sample = { score = 0, observations = 0, lastPosition = nil, lastAt = now }
+					antiBotSamples[player] = sample
 				end
 
-				local tbl8 = antiBotSamples[player]
+				local character = player.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				local hrp = character and character:FindFirstChild("HumanoidRootPart")
 
-				if type(tbl8) ~= "table" then
-					tbl8 = { score = 0, observations = 0, lastPosition = nil, lastAt = now }
-					antiBotSamples[player] = tbl8
-				end
+				if roundActive and hrp and humanoid and humanoid.Health > 0 then
+					local dt = math.max(0.05, now - (sample.lastAt or now))
+					local pos = hrp.Position
+					local delta = sample.lastPosition and (pos - sample.lastPosition).Magnitude or 0
+					local speed = delta / dt
+					local vel = hrp.AssemblyLinearVelocity and hrp.AssemblyLinearVelocity.Magnitude or 0
+					local nearestCoinDist = math.huge
+					local underCoin = false
 
-				local character_ = player.Character
-				local humanoid = character_ and character_:FindFirstChildOfClass("Humanoid")
-				character_ = character_ and character_:FindFirstChild("HumanoidRootPart")
-
-				if character_ and humanoid and humanoid.Health > 0 then
-					local n2 = math.max(0.05, now - (tbl8.lastAt or now))
-					local magnitude = tbl8.lastPosition and (character_.Position - tbl8.lastPosition).Magnitude or 0
-					local n3 = magnitude / n2
-					local huge = math.huge
-					local flag7 = false
-
-					for k in pairs(Hub.CoinFarm.coins) do
-						if Hub.CoinFarm.IsCoinAvailable(k) then
-							local magnitude2 = (character_.Position - k.Position).Magnitude
-
-							if magnitude2 < huge then
-								flag7 = character_.Position.Y < k.Position.Y - 4
-								huge = magnitude2
+					for coin in pairs(Hub.CoinFarm.coins) do
+						if Hub.CoinFarm.IsCoinAvailable(coin) then
+							local dist = (pos - coin.Position).Magnitude
+							if dist < nearestCoinDist then
+								underCoin = pos.Y < coin.Position.Y - 3
+								nearestCoinDist = dist
 							end
 						end
 					end
 
-					if tbl8.lastPosition then
-						tbl8.observations = tbl8.observations + 1
+					if sample.lastPosition and dt <= 4 then
+						sample.observations += 1
+						local cframeMove = delta >= 6 and vel < 2.5
+						local fastMove = delta >= 12 and speed >= 24
+						local coinSnipe = nearestCoinDist <= 10 and (underCoin or speed >= 12 or humanoid.FloorMaterial == Enum.Material.Air)
 
-						if huge <= 7 and n3 >= 9 or magnitude >= 18 and n3 >= 18 or flag7 and huge <= 12 and n3 >= 7 then
-							tbl8.score = math.min(12, tbl8.score + 2)
-						else
-							tbl8.score = math.max(0, tbl8.score - 0.5)
+						if cframeMove or fastMove or coinSnipe then
+							sample.score = math.min(12, sample.score + 2)
+						elseif delta >= 1 then
+							sample.score = math.max(0, sample.score - 0.25)
 						end
 					end
 
-					tbl8.lastPosition = character_.Position
-					tbl8.lastAt = now
+					sample.lastPosition = pos
+					sample.lastAt = now
 				else
-					tbl8.score = math.max(0, tbl8.score - 1)
-					tbl8.lastPosition = nil
-					tbl8.lastAt = now
+					sample.lastPosition = nil
+					sample.lastAt = now
 				end
 
-				local flag7 = num and num >= 1 and num <= 30 and num2 == 0
-				local flag8 = tbl8.observations >= 2
-
-				if flag8 then
-					flag8 = tbl8.score >= (flag7 and 4 or 6)
-				end
-
-				if flag8 then
+				if sample.observations >= 2 and sample.score >= 4 then
 					antiBotLastCount += 1
 				end
 			end
 		end
 
-		for k in pairs(antiBotSamples) do
-			if k.Parent ~= Players then
-				antiBotSamples[k] = nil
+		for player in pairs(antiBotSamples) do
+			if player.Parent ~= Players then
+				antiBotSamples[player] = nil
 			end
 		end
 
@@ -11715,7 +11758,7 @@ do
 	end
 
 	Hub.CoinFarm.StartAntiBotServerHop = function()
-		if Hub.CoinFarm.serverHopRunning or not Hub.CoinFarm.enabled or not Hub.CoinFarm.antiBotEnabled or Hub.CoinFarm.CountLikelyBotPlayers() < 4 then
+		if Hub.CoinFarm.serverHopRunning or not Hub.CoinFarm.enabled or not Hub.CoinFarm.antiBotEnabled or Hub.CoinFarm.CountLikelyBotPlayers() < 3 then
 			return false
 		end
 		Hub.CoinFarm.serverHopRunning = true
@@ -11824,13 +11867,13 @@ do
 	task.spawn(function()
 		while foxnameMM2Runtime.alive and not isTerminated do
 			if Hub.CoinFarm.enabled and Hub.CoinFarm.antiBotEnabled and not Hub.CoinFarm.serverHopRunning then
-				Hub.CoinFarm.StartAntiBotServerHop()
+				pcall(Hub.CoinFarm.StartAntiBotServerHop)
 			end
 			if Hub.CoinFarm.serverHopLowPlayers and not Hub.CoinFarm.serverHopRunning then
-				Hub.CoinFarm.StartLowPlayerServerHop()
+				pcall(Hub.CoinFarm.StartLowPlayerServerHop)
 			end
 
-			task.wait(3)
+			task.wait(1)
 		end
 	end)
 
@@ -11841,12 +11884,11 @@ do
 					Hub.CoinFarm.serverHopTimerStartedAt = os.clock()
 				end
 
-				local clamp = math.clamp
 				local n2 = tonumber(Hub.CoinFarm.serverHopTimerMinutes) or 15
 				local serverHopTimerStartedAt = Hub.CoinFarm.serverHopTimerStartedAt
 
-				if clamp(n2, 10, 30) * 60 <= os.clock() - serverHopTimerStartedAt then
-					Hub.CoinFarm.StartTimerServerHop()
+				if math.clamp(n2, 10, 30) * 60 <= os.clock() - serverHopTimerStartedAt then
+					pcall(Hub.CoinFarm.StartTimerServerHop)
 				end
 			end
 
