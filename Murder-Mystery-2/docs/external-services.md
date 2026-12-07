@@ -47,7 +47,8 @@ All network destinations, game remotes, hooks, and hardware overlay APIs used by
 
 | Line | Hook | Purpose |
 | --- | --- | --- |
-| 14634 | `hookmetamethod(game, "__namecall", ...)` | Emote synchronization (`PlayEmote`, `PlayEmoteAndGetAnimTrackById`). |
-| 22239 | `hookmetamethod(game, "__namecall", ...)` | Silent aim weapon redirection. Active only when `silentAimSupported` is true. |
+| 130 | `hookmetamethod(game, "__namecall", ...)` | Single unified `__namecall` hook installed once per session via `ensureNamecallHook()` (`foxnameMM2Runtime.namecallHooked`), with an `inHook` re-entrancy guard, zero-allocation fast path, and `setnamecallmethod` restoration. |
+| 14733 | `namecallHandlers.emote` | Emote synchronization (`PlayEmote`, `PlayEmoteAndGetAnimTrackById`) routed through the unified hook. |
+| 22303 | `namecallHandlers.shoot` | Silent aim `Shoot:FireServer` redirection routed through the unified hook. Active only when `silentAimSupported` and `Hub.AimEnabled` are true. |
 
-Both hooks check `checkcaller()` to ensure internal executor calls are never intercepted.
+The unified dispatcher guards re-entrancy and skips executor calls via `checkcaller()` on silent aim and emote ID interception.

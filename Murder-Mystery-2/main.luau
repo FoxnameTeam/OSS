@@ -64,6 +64,82 @@ local function budgetYield()
 	end
 end
 
+local namecallHandlers = { emote = nil, shoot = nil }
+
+local function ensureNamecallHook()
+	if not foxnameMM2Runtime then
+		return false
+	end
+	foxnameMM2Runtime.namecallHandlers = namecallHandlers
+	if foxnameMM2Runtime.namecallHooked then
+		return true
+	end
+	if not hookSupported then
+		return false
+	end
+
+	local oldNamecall
+	local inHook = false
+	local setMethod = type(setnamecallmethod) == "function" and setnamecallmethod or nil
+	local checkCaller = type(checkcaller) == "function" and checkcaller or nil
+
+	local function dispatch(self, ...)
+		if inHook then
+			return oldNamecall(self, ...)
+		end
+
+		local method = getnamecallmethod()
+		local handlers = foxnameMM2Runtime.namecallHandlers
+
+		if (method == "FireServer" or method == "fireServer") and handlers and handlers.shoot then
+			if not (checkCaller and checkCaller()) and typeof(self) == "Instance" and self.Name == "Shoot" then
+				inHook = true
+				local ok, modified = pcall(handlers.shoot, self, ...)
+				inHook = false
+				if ok and modified then
+					if setMethod then
+						setMethod(method)
+						return oldNamecall(self, table.unpack(modified, 1, modified.n))
+					end
+					return self.FireServer(self, table.unpack(modified, 1, modified.n))
+				end
+				if setMethod then
+					setMethod(method)
+				end
+			end
+		elseif (method == "PlayEmote" or method == "PlayEmoteAndGetAnimTrackById") and handlers and handlers.emote then
+			inHook = true
+			local ok, handled, r1, r2 = pcall(handlers.emote, self, method, checkCaller and checkCaller() or false, ...)
+			inHook = false
+			if ok and handled then
+				if method == "PlayEmoteAndGetAnimTrackById" then
+					return r1, r2
+				end
+				return r1
+			end
+			if setMethod then
+				setMethod(method)
+			end
+		end
+
+		return oldNamecall(self, ...)
+	end
+
+	local ok = pcall(function()
+		local fn = type(newcclosure) == "function" and newcclosure(dispatch) or dispatch
+		oldNamecall = hookmetamethod(game, "__namecall", fn)
+	end)
+
+	if ok and type(oldNamecall) == "function" then
+		foxnameMM2Runtime.namecallHooked = true
+		return true
+	end
+
+	hookSupported = false
+	silentAimSupported = false
+	return false
+end
+
 local function resolveIdentityFuncs()
 	local getId = getthreadidentity or getidentity or getthreadcontext or get_thread_identity
 	local setId = setthreadidentity or setidentity or setthreadcontext or set_thread_identity
@@ -8730,9 +8806,15 @@ do
 		Hub.Crosshair.ApplyAppearance()
 		crosshair.lastUpdate = os.clock()
 
+		local suppressingCursor = false
 		crosshair.cursorConnection = UserInputService:GetPropertyChangedSignal("MouseIconEnabled"):Connect(function()
+			if suppressingCursor then
+				return
+			end
 			if crosshair.enabled and crosshair.suppressCursor and UserInputService.MouseIconEnabled then
+				suppressingCursor = true
 				UserInputService.MouseIconEnabled = false
+				suppressingCursor = false
 			end
 		end)
 
@@ -8995,12 +9077,20 @@ do
 				end),
 				CanCollide = humanoidRootPart:GetPropertyChangedSignal("CanCollide"):Connect(function()
 					if hitboxExpander.enabled and hitboxExpander.stabActive and humanoidRootPart.Parent and humanoidRootPart.CanCollide then
-						humanoidRootPart.CanCollide = false
+						task.defer(function()
+							if hitboxExpander.enabled and hitboxExpander.stabActive and humanoidRootPart.Parent and humanoidRootPart.CanCollide then
+								humanoidRootPart.CanCollide = false
+							end
+						end)
 					end
 				end),
 				Massless = humanoidRootPart:GetPropertyChangedSignal("Massless"):Connect(function()
 					if hitboxExpander.enabled and hitboxExpander.stabActive and humanoidRootPart.Parent and not humanoidRootPart.Massless then
-						humanoidRootPart.Massless = true
+						task.defer(function()
+							if hitboxExpander.enabled and hitboxExpander.stabActive and humanoidRootPart.Parent and not humanoidRootPart.Massless then
+								humanoidRootPart.Massless = true
+							end
+						end)
 					end
 				end),
 			}
@@ -14639,46 +14729,31 @@ local function fn37()
 		if tbl13.hookInstalled or not hookSupported then
 			return
 		end
-		local v16 = nil
 
-		tbl13.hookInstalled = pcall(function()
-			local function fn49(arg, ...)
-				local v17 = table.pack(...)
-				local v18 = getnamecallmethod()
-				if arg ~= tbl13.humanoid then
-					return v16(arg, ...)
-				end
-				local value = select(1, ...)
-
-				if v18 == "PlayEmote" and type(value) == "string" then
-					if tbl13.interceptedNames[value] then
-						task.defer(function()
-							fn44(value, true)
-						end)
-
-						return true
-					end
-				elseif v18 == "PlayEmoteAndGetAnimTrackById" and type(checkcaller) == "function" and not checkcaller() then
-					local v19 = tbl13.interceptedIds[tostring(value)]
-					if v19 then
-						local v20 = fn44(v19, true)
-						return v20 ~= nil, v20
-					end
-				end
-
-				return v16(arg, table.unpack(v17, 1, v17.n))
+		namecallHandlers.emote = function(arg, method, isExecutor, value)
+			if arg ~= tbl13.humanoid then
+				return false
 			end
 
-			if type(newcclosure) == "function" then
-				fn49 = newcclosure(fn49)
+			if method == "PlayEmote" and type(value) == "string" then
+				if tbl13.interceptedNames[value] then
+					task.defer(function()
+						fn44(value, true)
+					end)
+					return true, true
+				end
+			elseif method == "PlayEmoteAndGetAnimTrackById" and not isExecutor then
+				local v19 = tbl13.interceptedIds[tostring(value)]
+				if v19 then
+					local v20 = fn44(v19, true)
+					return true, v20 ~= nil, v20
+				end
 			end
 
-			v16 = hookmetamethod(game, "__namecall", fn49)
-		end) and type(v16) == "function"
-
-		if not tbl13.hookInstalled then
-			hookSupported = false
+			return false
 		end
+
+		tbl13.hookInstalled = ensureNamecallHook()
 	end
 
 	local function fn49()
@@ -15601,7 +15676,11 @@ do
 			volume = descendant.Volume,
 			connection = descendant:GetPropertyChangedSignal("Volume"):Connect(function()
 				if flag7 and descendant.Parent and descendant.Volume ~= 0 then
-					descendant.Volume = 0
+					task.defer(function()
+						if flag7 and descendant.Parent and descendant.Volume ~= 0 then
+							descendant.Volume = 0
+						end
+					end)
 				end
 			end),
 		}
@@ -18898,9 +18977,16 @@ do
 			Hub.WalkSpeedConn = nil
 		end
 
+		local enforcingWalkSpeed = false
 		Hub.WalkSpeedConn = localChar.humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-			if localChar.humanoid.WalkSpeed ~= Hub.WalkSpeed then
-				localChar.humanoid.WalkSpeed = Hub.WalkSpeed
+			if enforcingWalkSpeed or not localChar.humanoid then
+				return
+			end
+			local target = tonumber(Hub.WalkSpeed)
+			if target and math.abs(localChar.humanoid.WalkSpeed - target) > 0.01 then
+				enforcingWalkSpeed = true
+				localChar.humanoid.WalkSpeed = target
+				enforcingWalkSpeed = false
 			end
 		end)
 	end
@@ -22213,80 +22299,54 @@ local function fn40()
 		end
 	end
 
-	local v11 = nil
-	local flag8 = true
-
 	if silentAimSupported then
-		flag8 = pcall(function()
-			local function fn48(arg, ...)
-				local v12 = table.pack(...)
-				local v13 = getnamecallmethod()
-				local tbl8 = { ... }
-				local flag9 = not (type(checkcaller) == "function" and checkcaller() or false)
-				local flag10
-
-				if flag9 then
-					flag10 = v13 == "FireServer" or v13 == "fireServer"
-				else
-					flag10 = flag9
-				end
-
-				if flag10 and typeof(arg) == "Instance" and arg.Name == "Shoot" then
-					if Hub.AimEnabled and (Hub.AimStyle == "Silent Aim" or Hub.AimStyle == "Aimlock") then
-						local v14 = fn46()
-
-						if v14 and v14:IsA("BasePart") then
-							local parent = v14.Parent
-							local humanoid = parent and parent:FindFirstChildOfClass("Humanoid")
-							parent = parent and (parent:FindFirstChild("HumanoidRootPart") or v14)
-							local okPing, rawPing = pcall(localPlayer.GetNetworkPing, localPlayer)
-							local n2 = math.clamp(okPing and tonumber(rawPing) or 0.05, 0.02, 0.22)
-							parent = parent and parent.AssemblyLinearVelocity or v14.AssemblyLinearVelocity or Vector3.zero
-
-							if parent.Magnitude > 65 then
-								parent = parent.Unit * 65
-							end
-
-							local moveDirection = humanoid and humanoid.MoveDirection or Vector3.zero
-							local walkSpeed
-
-							if humanoid and humanoid.WalkSpeed > 0 then
-								walkSpeed = humanoid.WalkSpeed
-							else
-								walkSpeed = 16
-							end
-
-							if moveDirection.Magnitude > 0.1 then
-								parent = Vector3.new(moveDirection.X * walkSpeed, parent.Y * 0.65, moveDirection.Z * walkSpeed)
-							end
-
-							local n3 = v14.Position + parent * (n2 * 0.9 + (Hub.PredictionStrength or 5) * 10 / 1000)
-
-							if Hub.AutoShootState.mode == "Behind Walls" or Hub.AutoShootState.mode == "Wallbang" then
-								tbl8[1] = CFrame.lookAt(n3 + Vector3.new(2, 0.35, 0), n3)
-							elseif typeof(tbl8[1]) == "CFrame" and (n3 - tbl8[1].Position).Magnitude > 0.01 then
-								tbl8[1] = CFrame.lookAt(tbl8[1].Position, n3)
-							end
-
-							tbl8[2] = CFrame.new(n3)
-							return v11(arg, unpack(tbl8))
-						end
-					end
-				end
-
-				return v11(arg, table.unpack(v12, 1, v12.n))
+		namecallHandlers.shoot = function(_, ...)
+			if not (Hub.AimEnabled and (Hub.AimStyle == "Silent Aim" or Hub.AimStyle == "Aimlock")) then
+				return nil
 			end
 
-			if typeof(newcclosure) == "function" then
-				v11 = hookmetamethod(game, "__namecall", newcclosure(fn48))
-			else
-				v11 = hookmetamethod(game, "__namecall", fn48)
+			local v14 = fn46()
+			if not (v14 and v14:IsA("BasePart")) then
+				return nil
 			end
-		end)
-	end
 
-	if silentAimSupported and (not flag8 or type(v11) ~= "function") then
-		silentAimSupported = false
+			local tbl8 = table.pack(...)
+			local parent = v14.Parent
+			local humanoid = parent and parent:FindFirstChildOfClass("Humanoid")
+			parent = parent and (parent:FindFirstChild("HumanoidRootPart") or v14)
+			local okPing, rawPing = pcall(localPlayer.GetNetworkPing, localPlayer)
+			local n2 = math.clamp(okPing and tonumber(rawPing) or 0.05, 0.02, 0.22)
+			parent = parent and parent.AssemblyLinearVelocity or v14.AssemblyLinearVelocity or Vector3.zero
+
+			if parent.Magnitude > 65 then
+				parent = parent.Unit * 65
+			end
+
+			local moveDirection = humanoid and humanoid.MoveDirection or Vector3.zero
+			local walkSpeed = (humanoid and humanoid.WalkSpeed > 0) and humanoid.WalkSpeed or 16
+
+			if moveDirection.Magnitude > 0.1 then
+				parent = Vector3.new(moveDirection.X * walkSpeed, parent.Y * 0.65, moveDirection.Z * walkSpeed)
+			end
+
+			local n3 = v14.Position + parent * (n2 * 0.9 + (Hub.PredictionStrength or 5) * 10 / 1000)
+
+			if Hub.AutoShootState.mode == "Behind Walls" or Hub.AutoShootState.mode == "Wallbang" then
+				tbl8[1] = CFrame.lookAt(n3 + Vector3.new(2, 0.35, 0), n3)
+			elseif typeof(tbl8[1]) == "CFrame" and (n3 - tbl8[1].Position).Magnitude > 0.01 then
+				tbl8[1] = CFrame.lookAt(tbl8[1].Position, n3)
+			end
+
+			tbl8[2] = CFrame.new(n3)
+			if tbl8.n < 2 then
+				tbl8.n = 2
+			end
+			return tbl8
+		end
+
+		if not ensureNamecallHook() then
+			silentAimSupported = false
+		end
 	end
 
 	local n2 = 0

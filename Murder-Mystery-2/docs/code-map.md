@@ -1,6 +1,6 @@
 # Code Map
 
-Line ranges for [`main.luau`](../main.luau) (22,808 lines). Ranges mark boundaries of each functional block.
+Line ranges for [`main.luau`](../main.luau) (22,868 lines). Ranges mark boundaries of each functional block.
 
 ## Top to bottom
 
@@ -8,7 +8,7 @@ Line ranges for [`main.luau`](../main.luau) (22,808 lines). Ranges mark boundari
 | --- | --- | --- |
 | 1-11 | Loading notification | `task.defer` + `StarterGui:SetCore("SendNotification")`. |
 | 12-54 | `genv` & helpers | `FoxnameCopyToClipboard`, `FoxnameKickPlayer`. |
-| 55-217 | Frame budget, identity & `safeRequire` | `budgetYield()` (6ms cooperative frame budget), `runAtGameIdentity`, `waitForGameUIReady`, and global `safeRequire` for low-support executors. |
+| 55-293 | Frame budget, unified `__namecall` hook, identity & `safeRequire` | `budgetYield()` (cooperative frame budget), `ensureNamecallHook()` (single shared `hookmetamethod(game, "__namecall", ...)` with re-entrancy guard and zero-allocation fast path), `runAtGameIdentity`, `waitForGameUIReady`, and global `safeRequire`. |
 | 218-262 | Executor detection & instance guard | `identifyexecutor`, Xeno/Delta checks, `genv.__FoxnameMM2Runtime` single-instance guard. |
 | 263-611 | Compatibility report & feature checks | Executor environment detection, compatibility scoring. |
 | 612-949 | WindUI setup & runtime patcher | `ReplicatedStorage.GetIcons` bridge, raw-source disk cache (`Foxname/WindUI_cache.lua`, `isRawWindUI`), and `patchWindUI` in-memory optimizations and dropdown positioning fixes. |
