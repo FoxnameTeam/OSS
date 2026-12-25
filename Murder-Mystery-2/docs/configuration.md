@@ -2,13 +2,15 @@
 
 ## Flags
 
-Every saved option has a unique `Flag` string (for example `ESP_Coin`, `Farm_TargetingMethod`, `Settings_AutoExecute`). Search `Flag = "` in `main.luau` to inspect existing keys. Any newly added options must define a distinct `Flag` to persist properly.
+Every saved option has a unique `Flag` string (for example `ESP_Coin`, `Farm_CoinFarmMode`, `Farm_TargetingMethod`, `Settings_AutoExecute`). Search `Flag = "` across [`src/`](../src/) to inspect existing keys. Any newly added options must define a distinct `Flag` to persist properly.
 
 ### Common Flags Reference
 
 | Flag | Category | Purpose |
 | --- | --- | --- |
 | `ESP_Coin` | Visuals | Highlights spawned coins. |
+| `Farm_CoinFarmMode` | Farm | Coin farm execution mode (`CFrame`, `Tween`, `Lobby`, `Stealth`). |
+| `Farm_CoinFarmPosition` | Farm | Travel altitude (`Normal` or `Under`). |
 | `Farm_MovementMode` | Farm | Movement execution style (`Stop and Go` or `Continuous`). |
 | `Farm_TargetingMethod` | Farm | Coin selection mode (`Advanced method` or `Simple method`). |
 | `Farm_EndRoundMode` | Farm | End round routine (`Normal (shooting)`, `Shoot only if Gun Dropped`, `Fling Murderer`, `Fling All`). |
@@ -23,7 +25,7 @@ Every saved option has a unique `Flag` string (for example `ESP_Coin`, `Farm_Tar
 | `Settings_MobileButtonAccent` | Settings | Custom accent color for on-screen action buttons. |
 | `Visuals_Fog` | Visuals | Toggles custom environmental fog density and color. |
 
-## Configs (Settings tab, lines 20767-21897)
+## Configs (`src/tabs/settings.luau`)
 
 | Action | Notes |
 | --- | --- |
