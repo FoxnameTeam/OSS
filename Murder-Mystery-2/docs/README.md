@@ -1,11 +1,11 @@
 # Murder Mystery 2 – Script Docs
 
-Documentation for [`main.luau`](../main.luau), a single-file Roblox executor script (22,868 lines) built on [WindUI](https://github.com/Footagesus/WindUI).
+Documentation for `Murder-Mystery-2`, a modular Luau script built on [WindUI](https://github.com/Footagesus/WindUI). Source modules live in [`src/`](../src/) and bundle into [`main.luau`](../main.luau) via [darklua](https://github.com/seaofvoices/darklua) and [StyLua](https://github.com/JohnnyMorganz/StyLua).
 
 | Doc | What it covers |
 | --- | --- |
-| [code-map.md](code-map.md) | Where everything sits in `main.luau`, by line range |
-| [features.md](features.md) | Every UI option, per tab, with the line where it is built |
+| [code-map.md](code-map.md) | Module layout across `src/` and what each file owns |
+| [features.md](features.md) | Every UI option, per tab, with its source module |
 | [configuration.md](configuration.md) | Flags, configs, touch buttons, themes, and asset caching |
 | [external-services.md](external-services.md) | Network calls, game remotes, metamethod hooks, and hardware overlay APIs |
 
@@ -16,7 +16,7 @@ An executor that provides:
 | Needed for | Globals |
 | --- | --- |
 | Loading UI and assets | `loadstring`, `game:HttpGet` |
-| Webhook, compatibility report | `request` / `http_request` / `syn.request` |
+| Webhook, server hop, compatibility report | `request` / `http_request` / `syn.request` |
 | Configs & asset cache | `readfile`, `writefile`, `isfile`, `makefolder` |
 | Clipboard | `setclipboard` (or `setrbxclipboard`) |
 | Silent aim, emote sync | `hookmetamethod`, `getnamecallmethod`, `checkcaller`, `newcclosure` |
@@ -28,20 +28,22 @@ Missing hook functions disable only the features that need them. The **UNC / sUN
 
 ## How the script runs
 
-1. Shows a "Script is loading" notification.
-2. Prevents double execution through `genv.__FoxnameMM2Runtime`. A second run shows "Script already running!".
-3. Loads raw upstream WindUI from disk cache (`Foxname/WindUI_cache.lua`, bypassing legacy pre-patched caches via `isRawWindUI`), falling back to multi-mirror network requests only if local cache is absent or corrupt.
-4. Preloads core assets (fonts, glass spritesheets, squircles, and window backgrounds) asynchronously via `ContentProvider:PreloadAsync` to eliminate initial interaction freezes.
-5. Patches WindUI in memory before compiling (layout solver isolation, hover listener cleanup, targeted tab and slider tweens, and per-dropdown `UpdatePosition` scoping with `MenuCanvas` parent-inset calculation and `RenderStepped` tracking).
-6. Builds the window and all tabs using a cooperative 6ms frame budget (`budgetYield`), rendering the UI immediately in Frame 0 without blocking the Roblox task scheduler or dropping frames.
-7. Builds the `Hub` state table, then every feature module.
-8. Registers each UI element, then restores config values via `Hub.ApplyAutoLoadConfig`.
-9. Starts background loops, then shows "Welcome user!" once startup data is ready.
+1. [`src/init.luau`](../src/init.luau) initializes the shared `ctx` table and loads modules in order.
+2. [`src/bootstrap.luau`](../src/bootstrap.luau) shows a "Script is loading" notification and sets up frame budgeting, identity helpers, and the unified `__namecall` hook.
+3. [`src/ui_window.luau`](../src/ui_window.luau) guards against double execution through `genv.__FoxnameMM2Runtime`. Minimizing keeps the instance active; closing (destroying) the window tears down the session via `Window:OnDestroy` so the script can be re-executed cleanly.
+4. Loads raw upstream WindUI from disk cache (`Foxname/WindUI_cache.lua`, bypassing legacy pre-patched caches via `isRawWindUI`), falling back to multi-mirror network requests only if local cache is absent or corrupt.
+5. Preloads core assets (fonts, glass spritesheets, squircles, and window backgrounds) asynchronously via `ContentProvider:PreloadAsync` and patches WindUI in memory before compiling.
+6. Builds the window and all tabs using a cooperative frame budget (`budgetYield`).
+7. Initializes `Hub` state ([`src/hub_state.luau`](../src/hub_state.luau)), feature modules (`src/features/`), and tab UIs (`src/tabs/`).
+8. [`src/runtime.luau`](../src/runtime.luau) wires `Window:OnDestroy` cleanup, restores config values via `Hub.ApplyAutoLoadConfig`, starts background loops, and shows "Welcome user!" once startup data is ready.
 
-## Editing tips
+## Editing & building
 
-- The file is large. Search by the UI `Title = "..."` or `Flag = "..."` string instead of scrolling.
-- Line numbers in these docs match the current file and drift after edits. To find a section again:
-  ```powershell
-  Select-String -Path main.luau -Pattern 'Window:Tab\(|^Tabs\.\w+:Section|Hub\.CoinFarm = '
+- Always edit modules under `src/`, never hand-edit `main.luau`.
+- Rebuild, format, and syntax-check from `Murder-Mystery-2/`:
+  ```bash
+  darklua process -c .darklua.json src/init.luau main.luau
+  stylua --config-path stylua.toml src main.luau
+  luau-compile --binary main.luau > /dev/null
   ```
+- Search by UI `Title = "..."` or `Flag = "..."` across `src/` to jump straight to any control.
